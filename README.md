@@ -92,6 +92,15 @@ Three things make the agent's decision more than one provider's word:
 
 **Which checks decide the payment.** Identity (GLEIF and the registry), both sanctions opinions, the invoice account holder and the order against the supplier's capacity decide it. If one of those does not answer, the agent shows **Payment held** and never pays on a missing answer. The adverse-news search advises but does not decide: Telegraph's router often does not answer it within 25 seconds, and the news evidence can never prove a supplier clean anyway. If it does not answer, the decision says "Not checked: adverse news" and the check is never shown as clean. Press **Check this supplier** again to retry any answer that timed out.
 
+## The five steps the organisers ask judges to take
+| Step | What to do | Where |
+|---|---|---|
+| **Run it** | Enter a new, realistic input | Open the live site, paste any supplier's marketplace page (Ctrl+A, Ctrl+C) into "Fill it in for me", enter your order and press **Check this supplier**. No login or wallet |
+| **Check it** | Check that the result is useful | One recommendation (STOP, VERIFY FIRST or authorised) with the findings behind it. Try **See a purchase authorised** (Siemens AG, identity confirmed from the register and GLEIF) and **Invoice pays someone else** (STOP, with the money at risk named) |
+| **Inspect it** | See the real Telegraph requests and accounting | Each result lists "Telegraph requests and receipts": intent, miner, cost, signal hash and the raw answer. The purchase decision carries a sandbox receipt (`SBX-...`) |
+| **Break it** | Try a reasonable failure | Clear the invoice fields and run the invented company alone: **VERIFY FIRST**, never a clean result. A provider that is silent or late shows "not checked" or "Payment held". See "What the network got wrong, live" |
+| **Reproduce it** | Follow the instructions yourself | "Try it in two minutes" below, "Run it yourself" to deploy your own copy, or `npm test` (Node 18+, no network, nothing bought) |
+
 ## Try it in two minutes
 1. Open the site, click **See a purchase authorised**, then **Check this supplier**.
    Expected: **Purchase authorised** (Siemens AG, identity confirmed from the register and GLEIF, LEI W38RGI023J3WT1HWRP32) with a sandbox receipt. If a provider is slow, you may see "Payment held" instead; anything a provider could not answer shows as "not checked", never as clean.
