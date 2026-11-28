@@ -119,6 +119,19 @@ Each check makes up to six paid Telegraph calls of about $0.01 each in testnet c
 
 **Independent testing (26 Nov 2026):** antikunpiece, the builder of Praman Desk (a separate Telegraph entry), ran live tests against this app's API (`/api/check`) and saved the results in his own repo ([results file](https://github.com/VishAlgoDev/praman-desk/blob/main/evidence/chrysolite-mutual-check.json)). Siemens Aktiengesellschaft (Munich) came back HTTP 200, matched to the active registry record HRB 6684 and LEI W38RGI023J3WT1HWRP32. He also found a gap: for "Viktor But" the sanctions provider this app asked returned no match, while his own screener flags a near-miss with OFAC entry BOUT, Viktor Anatolijevitch (UID 8279), a spelling the single provider missed. *Disclosure:* this was a mutual test. I also tested Praman Desk and reported two bugs, which he fixed; I reran the Viktor But fix on 27 Nov and it returns `NEAR_MISS_REVIEW`. I also reported that his sanctions list was dated 15 Nov; on 27 Nov he refreshed it (19,629 entries) and now updates it daily. No other paying or independent use is confirmed yet.
 
+## What the network got wrong, live
+
+Real runs on the live app, 26 to 28 Nov 2026. The point is what the app did when a provider was silent, late or disagreed.
+
+| What happened | What the app did |
+|---|---|
+| The Telegraph sanctions provider timed out twice on one large manufacturer (28 Nov) | Held the payment and showed "not checked". Silence is never clean |
+| A supplier that is on the US non-SDN military-company list: the Telegraph provider flagged it, the second opinion (SDN only) said "no match" | **Blocked.** One provider's hit is not outvoted by another's silence about a list it does not read |
+| The name "Viktor But": the Telegraph provider said no match, the second opinion found a near match (0.78) to a listed person | Held for a person to review |
+| The website-safety provider could not rate siemens.com | Marked "unverified", not treated as safe |
+
+No company is accused of anything here. The app reports what each public list and each provider said, with its date.
+
 ## Results
 
 Three real Alibaba pump-control suppliers (shown as A, B and C), one 10,000-unit order, five live runs, $0.12 in total Telegraph spend, with a comparison against a strong AI model alone, including where the AI did well. See **[results/RESULTS.md](results/RESULTS.md)**.
@@ -180,6 +193,7 @@ Each update below is public and dated, so you can check when it was posted.
 
 ## Limits
 - Praman Desk's sanctions miner is read from its public URL. It is a second opinion, not a Telegraph purchase, and its list date (`sdn_last_loaded`) is shown with the result.
+- Both sanctions sources read the US Treasury SDN list, so where they agree on that list it is one source twice, not independent confirmation. They differ in how they match names (see "Viktor But" above) and in the other lists: the Telegraph provider also screens the US non-SDN, UN, EU and UK lists, and the second opinion does not.
 - Sanctions coverage differs by provider. The second opinion (Praman Desk) screens the US Treasury SDN list only. Other lists, such as the US non-SDN military-company list, are covered by the Telegraph provider alone. If that provider does not answer in time, the payment is held, never cleared.
 - The delivery check compares a supplier's report with the GLEIF register: legal name, LEI, registration number, jurisdiction, status and addresses. It cannot judge product quality.
 - Testnet only. Providers may not answer; the report says so and does not treat silence as clean.
