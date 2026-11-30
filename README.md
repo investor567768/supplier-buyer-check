@@ -195,6 +195,7 @@ A registry provider once returned a record for a different company. The app comp
 ## Updates
 Each update below is public and dated, so you can check when it was posted.
 
+- **30 Nov 2026:** public update in the Telegraph Discord Use Cases thread (https://discord.com/channels/1438396125609463881/1575163695703527544/1576913153416105994) covering use case 12 (this app, with Supplier.Detective alongside it) and use case 8 (the delivery checker in the Evaluators entry), with the live links and repos.
 - **27 Nov 2026:** public update and demo video on X (https://x.com/kingChrys494/status/2126350196195971073): the purchase verdict, two sanctions sources, rejected wrong answers, the delivery check and the plainer site, with the blocked and authorised demos on screen.
 - **27 Nov 2026:** use case 12 added. A second sanctions opinion (Praman Desk miner #6164), judged answers, a purchase decision with a sandbox receipt, and the delivery check from the Evaluators entry. New menu and plainer wording on the site. Tests: 33 passing.
 - **27 Nov 2026:** independent test by antikunpiece (Praman Desk) recorded above, with the Viktor But sanctions gap it exposed. That gap is why the second sanctions opinion was added.
