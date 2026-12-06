@@ -177,6 +177,55 @@ async function secondSanctions(name) {
   } catch (e) { return { url, error: e.name === 'TimeoutError' ? 'no answer within 20 s' : 'could not reach it', ms: Date.now() - started }; }
 }
 
+// ---------- Ownership: who owns the supplier (free, GLEIF Level 2 "who owns whom") ----------
+// GLEIF publishes each LEI holder's direct and ultimate accounting parent, or the reason it reports none.
+const OWN_REASON = {
+  NATURAL_PERSONS: 'it is owned by one or more private individuals, so no parent company is reported, and GLEIF does not name the individuals',
+  NO_KNOWN_PERSON: 'it reports that no single person or company controls it (common for widely held listed companies)',
+  NON_CONSOLIDATING: 'its owner does not consolidate it in its accounts, so no parent is reported',
+  NO_LEI: 'its parent has no LEI, so GLEIF cannot name it',
+  NON_PUBLIC: 'it declined to disclose its parent',
+};
+const OPT_OUT = 'it declined to disclose its parent (an allowed opt-out)';
+function ownReason(r) { if (!r) return null; const k = String(r).toUpperCase(); return OWN_REASON[k] || OPT_OUT; }
+async function gleifParent(lei, level) {
+  const url = `https://api.gleif.org/api/v1/lei-records/${lei}/${level}-parent`;
+  const get = u => fetch(u, { headers: { accept: 'application/vnd.api+json' }, signal: AbortSignal.timeout(15000) });
+  try {
+    const r = await get(url);
+    if (r.ok) {
+      const j = await r.json();
+      const d = j && j.data;
+      if (d && !Array.isArray(d) && d.id && d.attributes && d.attributes.entity) {
+        const e = d.attributes.entity;
+        if (String(d.id).toUpperCase() === String(lei).toUpperCase()) return { url, top: true };
+        return { url, lei: d.id, legal_name: e.legalName && e.legalName.name, country: e.legalAddress && e.legalAddress.country, status: e.status };
+      }
+      if (d === null) return { url, none: true, reason: null };
+      return { url, error: 'unexpected answer' };
+    }
+    if (r.status !== 404) return { url, error: `HTTP ${r.status}` };
+    const x = await get(`${url}-reporting-exception`);
+    if (x.status === 404) return { url, none: true, reason: null };
+    if (!x.ok) return { url, none: true, reason: null, reason_error: `HTTP ${x.status}` };
+    const xj = await x.json();
+    const a = xj && xj.data && !Array.isArray(xj.data) && xj.data.attributes;
+    return { url, none: true, reason: a ? (a.reason || a.exceptionReason || null) : null };
+  } catch (e) { return { url, error: e.name === 'TimeoutError' ? 'no answer within 15 s' : 'could not reach GLEIF' }; }
+}
+async function ownership(own) {
+  const [direct, ultimate] = await Promise.all([gleifParent(own.lei, 'direct'), gleifParent(own.lei, 'ultimate')]);
+  const parents = [];
+  for (const [p, role] of [[direct, 'direct parent'], [ultimate, 'ultimate parent']]) {
+    if (!p || !p.lei) continue;
+    const seen = parents.find(q => q.lei === p.lei);
+    if (seen) seen.roles.push(role); else parents.push({ ...p, roles: [role] });
+  }
+  const screens = await Promise.all(parents.map(p => p.legal_name ? secondSanctions(p.legal_name) : { error: 'the owner has no name in GLEIF' }));
+  parents.forEach((p, i) => { p.sanctions = screens[i]; });
+  return { direct, ultimate, parents };
+}
+
 function pick(result, ...keys) {
   if (!result || typeof result !== 'object') return undefined;
   const layers = [result, result.data, result.answer, result.entity, result.result].filter(x => x && typeof x === 'object');
@@ -418,12 +467,40 @@ async function investigate(input, key) {
     else add('Disputes and adverse news', 'ok', 'No news coverage of fraud, disputes, lawsuits or recalls naming this supplier. One news source; absence is not proof.', `Telegraph NEWS_SEARCH_GENERAL (${news.miner || 'miner not named'})`);
   }
 
+  // 6b. Ownership: who owns the supplier, and is the owner sanctioned (GLEIF Level 2, free)
+  const own0 = best && best.m >= 0.67 && !(code && best.country && best.country !== code) ? best : null;
+  let owners = null;
+  if (!own0) {
+    add('Ownership', 'not_found', 'No confirmed LEI, so GLEIF holds no ownership record for this supplier. Ask for the business licence and the shareholder list; many national company registers publish shareholders.', 'GLEIF Level 2 (who owns whom)');
+  } else {
+    owners = await ownership(own0);
+    const src = 'GLEIF Level 2 (who owns whom), public API';
+    if (owners.parents.length) {
+      add('Ownership', 'ok', owners.parents.map(p => `${own0.legal_name} is owned by ${p.legal_name || 'an unnamed entity'}${p.lei ? ` (LEI ${p.lei}${p.country ? `, ${p.country}` : ''})` : ''}, its ${p.roles.join(' and ')}.`).join(' ') + ' Check this owner too: the owner, not only the seller, decides who the money really reaches.', src);
+      const sc = owners.parents.map(p => ({ p, s: p.sanctions || {} }));
+      const hit = sc.find(x => x.s.matched), near = sc.find(x => x.s.near_miss), down = sc.find(x => x.s.error);
+      const src2 = 'praman-compliance-miner, Telegraph miner #6164 (public endpoint), run on the owner';
+      if (hit) add('Owner sanctions', 'stop', `The owner ${hit.p.legal_name} matches a sanctions list${hit.s.names && hit.s.names.length ? ` (${hit.s.names.join('; ')})` : ''}${hit.s.lists && hit.s.lists.length ? ` on ${hit.s.lists.join(', ')}` : ''}. A company owned 50% or more by a sanctioned party can be blocked even when it is not listed itself. Do not pay until a person has checked the ownership.`, src2);
+      else if (near) add('Owner sanctions', 'check', `The owner ${near.p.legal_name} is a near match on a sanctions list${near.s.names && near.s.names.length ? ` (${near.s.names.join('; ')})` : ''}. A person must compare the entry with this owner before any payment.`, src2);
+      else if (down) add('Owner sanctions', 'unverified', `The owner ${down.p.legal_name} could not be screened (${down.s.error}). Not checked, so not clean.`, src2);
+      else { const ls = [...new Set(sc.flatMap(x => x.s.lists || []))]; add('Owner sanctions', 'ok', `No sanctions match for the owner${owners.parents.length > 1 ? 's' : ''}: ${owners.parents.map(p => p.legal_name).join('; ')}${ls.length ? `, on ${ls.join(', ')}` : ''}. One provider, so other lists are not covered for the owner.`, src2); }
+    } else if ((owners.direct.error || owners.direct.reason_error) && (owners.ultimate.error || owners.ultimate.reason_error)) {
+      add('Ownership', 'unverified', `GLEIF's ownership records could not be read (${owners.direct.error || owners.direct.reason_error}). Ownership not checked.`, src);
+    } else if (owners.direct.top || owners.ultimate.top) {
+      add('Ownership', 'check', `GLEIF lists ${own0.legal_name} as the top of its own group, with no parent company.`, src);
+    } else {
+      const why = ownReason(owners.ultimate.reason) || ownReason(owners.direct.reason);
+      const widely = /^NO_KNOWN_PERSON$/i.test(String(owners.ultimate.reason || owners.direct.reason || ''));
+      add('Ownership', widely ? 'ok' : 'check', why ? `GLEIF reports no parent company for ${own0.legal_name}: ${why}.${widely ? '' : ' Ask the supplier who its owners are.'}` : `GLEIF reports no parent company for ${own0.legal_name} and gives no reason. Ask the supplier who its owners are.`, src);
+    }
+  }
+
   // 7. Recommendation
   const has = st => findings.some(f => f.status === st);
   const identityConfirmed = findings.some(f => (f.area === 'Registered identity' || f.area === 'Legal Entity Identifier') && f.status === 'ok');
   let verdict, why;
   if (has('stop')) { verdict = 'STOP'; why = 'At least one check found a serious problem. Resolve it before paying anything.'; }
-  else if (has('mismatch') || !identityConfirmed || findings.some(f => f.status === 'unverified' && f.area !== 'Website safety' && f.area !== 'Disputes and adverse news') || sancText || findings.some(f => /^Sanctions/.test(f.area) && f.status === 'check')) { verdict = 'VERIFY FIRST'; why = identityConfirmed ? 'Some details disagree or could not be checked.' : 'The company behind the listing could not be confirmed from an independent register. Ask for the business licence and check it before paying, and use the marketplace\'s payment protection.'; }
+  else if (has('mismatch') || !identityConfirmed || findings.some(f => f.status === 'unverified' && !['Website safety', 'Disputes and adverse news', 'Ownership', 'Owner sanctions'].includes(f.area)) || sancText || findings.some(f => (/^Sanctions/.test(f.area) || f.area === 'Owner sanctions') && f.status === 'check')) { verdict = 'VERIFY FIRST'; why = identityConfirmed ? 'Some details disagree or could not be checked.' : 'The company behind the listing could not be confirmed from an independent register. Ask for the business licence and check it before paying, and use the marketplace\'s payment protection.'; }
   else { verdict = 'PROCEED WITH STANDARD CARE'; why = 'Identity confirmed from an independent register, no sanctions match, no red flags in the documents checked. This is not a guarantee of product quality.'; }
 
   const calls = [idc, reg, sanc, web, ws, news].filter(Boolean);
@@ -496,10 +573,11 @@ async function investigate(input, key) {
   const score = findings.reduce((t, f) => t + (W[f.status] ?? 0), 0);
   return {
     input: s, verdict, why, findings, score, money, purchase, answer_reviews: reviews,
+    ownership: owners ? { direct: owners.direct, ultimate: owners.ultimate, owners: owners.parents.map(p => ({ lei: p.lei, legal_name: p.legal_name, country: p.country || null, roles: p.roles, sanctions: p.sanctions ? { matched: !!p.sanctions.matched, near_miss: !!p.sanctions.near_miss, names: p.sanctions.names || [], error: p.sanctions.error || null } : null })) } : null,
     register: reg0 ? { legal_name: reg0.legal_name, lei: reg0.lei, registered_as: reg0.registered_as || null, country: reg0.country || null } : null,
     second_opinion: sanc2, delivery_check_url: DELIVERY_CHECK_URL,
     telegraph_calls: calls,
-    free_sources: [{ source: 'GLEIF', url: lei.url, records: lei.records.length, attempts: lei.log, error: lei.error || null }],
+    free_sources: [{ source: 'GLEIF', url: lei.url, records: lei.records.length, attempts: lei.log, error: lei.error || null }, ...(owners ? [{ source: 'GLEIF Level 2 (who owns whom)', url: owners.direct.url, records: owners.parents.length, error: (owners.direct.error && owners.ultimate.error) ? owners.direct.error : null }] : [])],
     total_cost_usd: Math.round(total * 10000) / 10000,
     network: 'Telegraph testnet',
     checked_at: new Date().toISOString(),
@@ -541,4 +619,4 @@ export default async function handler(req, res) {
   }
 }
 
-export { investigate, nameMatch, core, cc, domainOf, MARKETPLACE, allowRun };
+export { investigate, nameMatch, core, cc, domainOf, MARKETPLACE, allowRun, ownReason };

@@ -33,7 +33,7 @@ You paste the supplier's marketplace page and enter your order. The app buys reg
 
 | Run it | Check it | Inspect the payment | Break it | Reproduce it |
 |---|---|---|---|---|
-| [supplier-buyer-check.vercel.app](https://supplier-buyer-check.vercel.app): click an example or paste a listing, press **Check this supplier** | Each finding names its source; "not found" and "not checked" are never shown as clean | "Telegraph requests and receipts": intent, miner, cost, signal hash and the raw answer | Click **Invoice pays someone else** (invented company and payee): the verdict must be STOP | `npm test` (33 tests, nothing bought), or fork and deploy with your own key |
+| [supplier-buyer-check.vercel.app](https://supplier-buyer-check.vercel.app): click an example or paste a listing, press **Check this supplier** | Each finding names its source; "not found" and "not checked" are never shown as clean | "Telegraph requests and receipts": intent, miner, cost, signal hash and the raw answer | Click **Invoice pays someone else** (invented company and payee): the verdict must be STOP | `npm test` (48 tests, nothing bought), or fork and deploy with your own key |
 
 ## Where to look for each criterion
 Wording is the organisers' (Season II rules, Sections 5 and 6, Apps & Agents). Every row points to something you can open or run.
@@ -59,7 +59,7 @@ Wording is the organisers' (Season II rules, Sections 5 and 6, Apps & Agents). E
 **How it is scored (Section 6)**
 | Criterion (points) | Where to look |
 |---|---|
-| Technical quality and mainnet readiness (35) | [api/check.js](api/check.js) and `npm test` (33 tests, no network, nothing bought). Every answer the agent buys is judged against GLEIF and shown as accepted or rejected with the reason. Two independent sanctions providers must agree. Timeouts are never treated as clean. Mainnet: not yet; the app runs on testnet and does not claim otherwise |
+| Technical quality and mainnet readiness (35) | [api/check.js](api/check.js) and `npm test` (48 tests, no network, nothing bought). Every answer the agent buys is judged against GLEIF and shown as accepted or rejected with the reason. Two independent sanctions providers must agree. Timeouts are never treated as clean. Mainnet: not yet; the app runs on testnet and does not claim otherwise |
 | Commercial viability (25) | "Commercial summary" below: a named user, the cost of a check against the deposit at risk, and what it does today ([results/RESULTS.md](results/RESULTS.md)) |
 | Genuine independent adoption and retention (10) | "Independent testing (26 Nov 2026)" below: one independent builder ran live tests and found a real gap that led to a fix. It was a mutual test and is disclosed as one. No paying or repeat customers are claimed |
 | Telegraph network integration and usage quality (5) | "What it checks" and "How it uses Telegraph" below: intents `CORPORATE_REGISTRY_LOOKUP_GENERAL`, `SANCTIONS_SCREENING_MATCH_GENERAL`, `URL_SAFE_GENERAL`, `WEB_SEARCH_GENERAL`, `NEWS_SEARCH_GENERAL` and identity enrichment, with direct calls to named miners and routed calls. The delivery check uses the Evaluators entry's truth source for `TASK_EXECUTION_QUALITY_GENERAL` |
@@ -91,6 +91,21 @@ Three things make the agent's decision more than one provider's word:
 | The delivery check reads the real GLEIF register | GLEIF is a real, public register |
 
 **Which checks decide the payment.** Identity (GLEIF and the registry), both sanctions opinions, the invoice account holder and the order against the supplier's capacity decide it. If one of those does not answer, the agent shows **Payment held** and never pays on a missing answer. The adverse-news search advises but does not decide: Telegraph's router often does not answer it within 25 seconds, and the news evidence can never prove a supplier clean anyway. If it does not answer, the decision says "Not checked: adverse news" and the check is never shown as clean. Press **Check this supplier** again to retry any answer that timed out.
+
+## Alibaba use case 1: Intelligent Supplier Discovery & Verification
+
+Ahmed Ali tagged this use case to Chrysolite and Chrome in the Alibaba commercial thread. The brief asks for an application that lets buyers investigate and compare suppliers before committing to a purchase, going beyond company registration and basic sanctions checks to ownership, manufacturing capability, certifications, export history and previous disputes, and producing a comparison backed by evidence.
+
+| The brief asks for | What this app does | See it |
+|---|---|---|
+| Investigate and compare suppliers before committing | Each supplier gets the full check; **Add to comparison** puts several side by side for the same order, and the app names the **best pick** and says, finding by finding, why each other supplier lost. If every supplier has a serious problem, it names none | **Check supplier**, then **Add to comparison** on two or more results |
+| Ownership | **Who owns it** (added 6 Dec 2026): the free GLEIF "who owns whom" records give the direct and ultimate parent company, or GLEIF's stated reason that none is reported (for example owned by private individuals). Each owner is screened for sanctions; a sanctioned owner stops the payment even when the supplier itself is clear | **Ownership** and **Owner sanctions** rows in the report and the comparison |
+| Manufacturing capability | Order size against the claimed monthly capacity, staff and factory floor space; manufacturer or trading company | **Check supplier** |
+| Certifications and export history | Each claimed certification and export market is searched for independent evidence through Telegraph `WEB_SEARCH_GENERAL`, and marked found or not found, never true by default | **Check supplier**, "More details" |
+| Previous disputes | Fraud, disputes, lawsuits and recalls in the news through Telegraph `NEWS_SEARCH_GENERAL` | **Check supplier** |
+| Discrepancies backed by evidence | Every finding names its source, every paid answer is judged against GLEIF, and the invoice account holder is compared with the listing | **Telegraph requests and receipts** in each report |
+
+Not covered, said plainly: the app does not search Alibaba.com or Accio for suppliers (the buyer enters the suppliers they found), it does not monitor a supplier after the order, it does not use Qwen, and GLEIF only holds ownership for companies with an LEI, which many small manufacturers do not have. The owner sanctions screen uses one provider (Praman Desk, US Treasury SDN list), so other lists are not covered for the owner.
 
 ## The five steps the organisers ask judges to take
 | Step | What to do | Where |
@@ -172,12 +187,15 @@ What this does not show: no real money moved, no production network was used, an
 | Evidence behind each claimed certification and export market | Telegraph `WEB_SEARCH_GENERAL` | yes |
 | Fraud, lawsuits or recalls in the news | Telegraph `NEWS_SEARCH_GENERAL` | yes |
 | Second sanctions opinion | Praman Desk sanctions miner #6164 (antikunpiece), read from its public endpoint (not bought through Telegraph, so no receipt) | free |
+| Who owns the supplier: direct and ultimate parent, or the reason none is reported | GLEIF Level 2 "who owns whom" public API (only for suppliers with a confirmed LEI) | free |
+| Sanctions screen on each owner | Praman Desk sanctions miner #6164, public endpoint (US Treasury SDN list) | free |
+| Best supplier for the order, and why the others lost | ranked in code ([rank.js](rank.js)): recommendation first, then the score from every finding, then unit price | free |
 | Order size vs seller size, manufacturer or trader | compared in code | free |
 | Invoice account holder and bank country vs the listing | compared in code | free |
 | The delivery (after the purchase) | Telegraph evaluator `/api/delivery-check`, compared with the GLEIF API | free |
 | Money at risk (quantity x unit price x deposit %) | computed | free |
 
-It does not check ownership, reputation or product quality.
+It checks ownership only through GLEIF, so only for suppliers with an LEI. It does not check reputation or product quality.
 
 ## How it uses Telegraph
 **Why Telegraph.** A supplier check is only worth trusting if you can see who said what. Telegraph lets the agent buy each answer from a different independent provider, pay per answer, and keep a receipt (provider, cost, signal hash) for every one. That makes two things possible that a single data API can't offer: a second provider's opinion on sanctions, and rejecting a wrong answer openly instead of hiding it. The agent buys these answers by itself, with no accounts or contracts set up in advance, which is the autonomous purchase this track asks for.
@@ -195,6 +213,7 @@ A registry provider once returned a record for a different company. The app comp
 ## Updates
 Each update below is public and dated, so you can check when it was posted.
 
+- **6 Dec 2026:** Alibaba use case 1 added: **who owns the supplier** (GLEIF direct and ultimate parent, or the stated reason none is reported), a sanctions screen on each owner, and a **best pick** in the comparison that says why each other supplier lost. Tests: 48 passing (33 earlier, 9 ownership, 6 ranking).
 - **30 Nov 2026:** public update in the Telegraph Discord Use Cases thread (https://discord.com/channels/1438396125609463881/1575163695703527544/1576913153416105994) covering use case 12 (this app, with Supplier.Detective alongside it) and use case 8 (the delivery checker in the Evaluators entry), with the live links and repos.
 - **27 Nov 2026:** public update and demo video on X (https://x.com/kingChrys494/status/2126350196195971073): the purchase verdict, two sanctions sources, rejected wrong answers, the delivery check and the plainer site, with the blocked and authorised demos on screen.
 - **27 Nov 2026:** use case 12 added. A second sanctions opinion (Praman Desk miner #6164), judged answers, a purchase decision with a sandbox receipt, and the delivery check from the Evaluators entry. New menu and plainer wording on the site. Tests: 33 passing.
@@ -209,4 +228,5 @@ Each update below is public and dated, so you can check when it was posted.
 - Testnet only. Providers may not answer; the report says so and does not treat silence as clean.
 - Registry coverage for small manufacturers, especially in mainland China, is limited. A missing record means "ask for the business licence and Unified Social Credit Code", not "fraud".
 - The app checks suppliers the buyer already found. It does not discover suppliers, and it does not monitor them after the order starts.
+- Ownership comes from GLEIF, so it is only known for suppliers with an LEI, and only the accounting parent is reported: GLEIF does not name individual shareholders. Each owner is screened on one list (US Treasury SDN) by one provider.
 - Investigations of real suppliers use only independently verifiable public information, and the results show them as A, B and C. No accusation is made about any company.

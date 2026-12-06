@@ -244,6 +244,7 @@ textarea.mono{font-size:14px}
 
   <section id="cmp" hidden>
     <h2>Compare suppliers for the same order</h2>
+    <div id="cmpbest" style="margin-bottom:12px"></div>
     <div class="card" style="overflow-x:auto"><table id="cmpt"></table>
     <p class="hint">Each column is a separate check. Add another supplier with the form above, then press "Add to comparison" on its result. <a href="#" id="clear">Clear comparison</a></p></div>
   </section>
@@ -301,6 +302,8 @@ textarea.mono{font-size:14px}
       <li><b>Can they fulfil your order.</b> Your quantity and deadline against the supplier's claimed capacity.</li>
       <li><b>Disputes.</b> A paid news search for fraud, lawsuits and recalls.</li>
       <li><b>Side by side.</b> Check several suppliers for the same order; the table ranks them by evidence.</li>
+      <li><b>Who owns it.</b> The free GLEIF "who owns whom" records name the direct and ultimate parent company, or the reason none is reported. Each owner is screened for sanctions too: a company owned by a sanctioned party can be blocked even when it is not listed itself.</li>
+      <li><b>Which supplier to pick.</b> Add several checked suppliers to the comparison. The app names the safest one for the order and says, finding by finding, why each other one lost.</li>
       <li><b>A second sanctions opinion.</b> A second sanctions provider, run by a different builder, screens the same name. The supplier is only treated as clear when both agree.</li>
       <li><b>Every answer it bought.</b> Register answers are compared with GLEIF and marked accepted or rejected, with the reason.</li>
       <li><b>The delivery.</b> Before the balance is paid, the delivered report is checked against the register by Telegraph Evaluator.</li>
@@ -320,6 +323,7 @@ textarea.mono{font-size:14px}
   <p>Built by Chrysolite for the Telegraph Hackathon Season II. Use it before you pay; use Supplier.Detective once the invoice arrives. Paid answers come from Telegraph providers through Anjoman. The company register lookup (GLEIF) is free and public.</p>
 </div></footer>
 
+<script src="rank.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
@@ -446,22 +450,28 @@ $('supplier').addEventListener('input', () => {
 $('supplier').addEventListener('blur', () => setTimeout(() => $('sugg').style.display = 'none', 150));
 
 const compared = [];
-const AREAS = ['Seller size vs order', 'Claimed capacity vs seller size', 'Manufacturer or trader', 'Registered identity', 'Company profile', 'Headquarters vs listing', 'Legal Entity Identifier', 'Registration number', 'Country', 'Sanctions', 'Company website', 'Website safety', 'Website vs company name', 'Payment beneficiary', 'Bank country'];
+const AREAS = ['Seller size vs order', 'Claimed capacity vs seller size', 'Manufacturer or trader', 'Registered identity', 'Company profile', 'Headquarters vs listing', 'Legal Entity Identifier', 'Ownership', 'Owner sanctions', 'Registration number', 'Country', 'Sanctions', 'Company website', 'Website safety', 'Website vs company name', 'Payment beneficiary', 'Bank country'];
 function drawCmp() {
   if (!compared.length) { $('cmp').hidden = true; return; }
   const vc = v => v.startsWith('STOP') ? 'stop' : v.startsWith('VERIFY') ? 'check' : 'ok';
   let h = '<tr><th></th>' + compared.map(r => `<th>${esc(r.input.supplier)}<div class="hint">${esc(r.input.city ? r.input.city + ', ' : '')}${esc(r.input.country)}</div></th>`).join('') + '</tr>';
   h += '<tr><td><b>Recommendation</b></td>' + compared.map(r => `<td><span class="pill s-${vc(r.verdict)}">${esc(r.verdict)}</span></td>`).join('') + '</tr>';
   const order = [...AREAS, ...new Set(compared.flatMap(r => r.findings.map(f => f.area)).filter(a => !AREAS.includes(a)))];
-  const ranked = [...compared].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-  h += '<tr><td><b>Rank</b></td>' + compared.map(r => `<td><b>#${ranked.indexOf(r) + 1}</b> <span class="hint">score ${r.score ?? '-'}</span></td>`).join('') + '</tr>';
+  const rk = rankSuppliers(compared);
+  const place = r => (rk.ranked.find(x => x.checked_at === r.checked_at) || {}).place;
+  h += '<tr><td><b>Rank</b></td>' + compared.map(r => `<td><b>#${place(r)}</b> <span class="hint">score ${r.score ?? '-'}</span></td>`).join('') + '</tr>';
   for (const a of order) {
     if (!compared.some(r => r.findings.some(f => f.area === a))) continue;
     h += `<tr><td>${esc(a)}</td>` + compared.map(r => { const f = r.findings.find(x => x.area === a); return f ? `<td><span class="pill s-${f.status}">${LABEL[f.status] || f.status}</span><div class="hint">${esc(f.text)}</div></td>` : '<td class="hint">-</td>'; }).join('') + '</tr>';
   }
   if (compared.some(r => r.money)) h += '<tr><td><b>Deposit at risk</b></td>' + compared.map(r => `<td>${r.money ? '$' + Math.round(r.money.deposit_at_risk).toLocaleString('en-US') + `<div class="hint">of $${Math.round(r.money.order_value).toLocaleString('en-US')}</div>` : '-'}</td>`).join('') + '</tr>';
   h += '<tr><td>Paid</td>' + compared.map(r => `<td>$${r.total_cost_usd}</td>`).join('') + '</tr>';
-  $('cmpt').innerHTML = h; $('cmp').hidden = false;
+  $('cmpt').innerHTML = h;
+  $('cmpbest').innerHTML = `<div class="v ${rk.pick ? (rk.pick.verdict.startsWith('PROCEED') ? 'v-PROCEED' : 'v-VERIFY') : 'v-STOP'}" style="border:1px solid;border-radius:12px;padding:14px 16px">`
+    + `<b>${rk.pick ? 'Best pick: ' + esc(rk.pick.supplier) : 'No supplier to pay'}</b><p style="margin:6px 0 0">${esc(rk.why)}</p>`
+    + (rk.others.length ? '<ul style="margin:8px 0 0;padding-left:18px">' + rk.others.map(o => `<li><b>${esc(o.supplier)}</b>: ${esc(o.why)}</li>`).join('') + '</ul>' : '')
+    + `<p class="hint" style="margin:8px 0 0">Ranked in code: the recommendation first (cleared, then verify first, then stop), then the score from every finding, then the unit price. Every reason links back to a finding in the table below.</p></div>`;
+  $('cmp').hidden = false;
 }
 $('clear').onclick = e => { e.preventDefault(); compared.length = 0; drawCmp(); };
 
