@@ -113,6 +113,7 @@ details.more>summary:focus-visible{outline:2px solid var(--acc);outline-offset:3
 .actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
 .actions .run{width:auto;flex:1;margin-top:0;min-width:180px}
 .actions .chip{border-radius:10px;padding:0 18px;min-height:46px}
+.actions a.chip{display:inline-flex;align-items:center;text-decoration:none}
 ul.why{list-style:none;margin:0 0 8px;padding:0}
 ul.why li{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:8px 0;border-top:1px solid var(--line);align-items:baseline}
 @media(prefers-reduced-motion:reduce){details.more>summary::before{transition:none}}
@@ -367,7 +368,8 @@ function render(r) {
     h += `<tr><td>${esc(c.intent)}<div class="hint">via ${esc(c.form || '-')}</div>${c.first_try_refused ? `<div class="hint">First attempt refused: ${esc(c.first_try_refused)}</div>` : ''}${c.error ? `<div class="err">${esc(c.error)}</div>` : ''}${c.raw_preview ? `<details><summary class="hint">Raw answer</summary><div class="mono">${esc(c.raw_preview)}</div></details>` : ''}</td><td>${esc(c.miner || '-')}</td><td>${c.cost_usd != null ? '$' + c.cost_usd : '-'}</td><td class="mono">${esc(rec || c.signal_hash || '-')}</td></tr>`;
   }
   h += `</table><p class="hint">Total paid: $${r.total_cost_usd} on ${esc(r.network)}. Checked ${esc(r.checked_at)}.</p></div></details>`;
-  h += `<div class="actions"><button class="run" id="again" type="button">Check another supplier</button><button class="chip" id="addcmp" type="button">Add to comparison</button></div></div>`;
+  const det = 'https://telegraph-supplier-detective.vercel.app/?' + new URLSearchParams({ from: 'sbc', supplier: (r.register && r.register.legal_name) || r.input.supplier, lei: (r.register && r.register.lei) || '', country: r.input.country || '', total: r.money ? String(Math.round(r.money.order_value)) : '', currency: r.money ? 'USD' : '', verdict: r.verdict, checked: r.checked_at || '' }).toString() + '#invoice';
+  h += `<div class="actions"><button class="run" id="again" type="button">Check another supplier</button><button class="chip" id="addcmp" type="button">Add to comparison</button>${vClass !== 'STOP' ? `<a class="chip" href="${esc(det)}" target="_blank" rel="noopener">Got the invoice? Compare it with this order ↗</a>` : ''}</div></div>`;
   $('out').innerHTML = h; $('out').hidden = false; $('out').scrollIntoView({ behavior: 'smooth' });
   if ($('todeliv')) $('todeliv').onclick = () => { $('d-co').value = (r.register && (r.register.lei || r.register.legal_name)) || r.input.supplier; go('delivery'); $('d-rep').focus({ preventScroll: true }); };
   $('again').onclick = () => { resetForm(true); $('check').scrollIntoView({ behavior: 'smooth' }); $('supplier').focus({ preventScroll: true }); };

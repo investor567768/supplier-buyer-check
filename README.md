@@ -211,7 +211,10 @@ A registry provider once returned a record for a different company. The app comp
 4. Tests, no network and nothing bought: `npm test` (Node 18+).
 
 ## Updates
+
 Each update below is public and dated, so you can check when it was posted.
+
+- **6 Dec 2026:** after a check, **Got the invoice? Compare it with this order** opens Supplier.Detective's invoice check with the order already filled in (supplier, LEI, country, order total and this verdict). It is not shown after a STOP.
 
 - **6 Dec 2026:** Alibaba use case 1 added: **who owns the supplier** (GLEIF direct and ultimate parent, or the stated reason none is reported), a sanctions screen on each owner, and a **best pick** in the comparison that says why each other supplier lost. Tests: 48 passing (33 earlier, 9 ownership, 6 ranking).
 - **30 Nov 2026:** public update in the Telegraph Discord Use Cases thread (https://discord.com/channels/1438396125609463881/1575163695703527544/1576913153416105994) covering use case 12 (this app, with Supplier.Detective alongside it) and use case 8 (the delivery checker in the Evaluators entry), with the live links and repos.
